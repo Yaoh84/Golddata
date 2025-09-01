@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ราคาทองอัปเดตทุกชั่วโมง</title>
+  <style>
+    :root { --bg:#0b0e14; --card:#121826; --muted:#8b9bb4; --txt:#e6edf3; }
+    *{box-sizing:border-box} body{margin:0; font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,Arial; background:var(--bg); color:var(--txt);}
+    .wrap{max-width:960px; margin:0 auto; padding:32px 16px;}
+    .card{background:var(--card); border-radius:16px; padding:20px; box-shadow:0 10px 25px rgba(0,0,0,.25);}
+    .row{display:grid; grid-template-columns:1fr; gap:16px}
+    @media(min-width:720px){ .row{grid-template-columns:repeat(3,1fr);} }
+    .metric{padding:16px; border:1px solid rgba(255,255,255,.05); border-radius:12px}
+    .label{color:var(--muted); font-size:.9rem}
+    .value{font-size:1.6rem; font-weight:700; margin-top:6px}
+    .sub{margin-top:10px; color:var(--muted); font-size:.95rem}
+    .badge{display:inline-flex; align-items:center; gap:6px; font-size:.85rem; padding:6px 10px; border-radius:999px; background:rgba(255,255,255,.08); color:#d1e7ff}
+    .muted{color:var(--muted)}
+    .footer{margin-top:16px; font-size:.9rem}
+    .btn{cursor:pointer; border:1px solid rgba(255,255,255,.15); background:transparent; color:var(--txt); padding:8px 12px; border-radius:10px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>ราคาทองอัปเดตทุกชั่วโมง</h1>
+    <p class="muted">ข้อมูลจากไฟล์ <code>data/gold.json</code> ที่อัปเดตโดย GitHub Actions</p>
+
+    <div class="card" id="app">
+      <div style="display:flex; gap:12px; justify-content:space-between; align-items:center; flex-wrap:wrap">
+        <span class="badge" id="updated">กำลังโหลด…</span>
+        <div style="display:flex; gap:8px">
+          <button class="btn" id="refresh">รีเฟรช</button>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:16px">
+        <div class="metric">
+          <div class="label">ทองคำ (XAU) ต่อทรอยออนซ์</div>
+          <div class="value" id="xau_usd">—</div>
+          <div class="sub">สกุลเงิน: USD</div>
+        </div>
+
+        <div class="metric">
+          <div class="label">ทองคำ (XAU) ต่อทรอยออนซ์</div>
+          <div class="value" id="xau_thb">—</div>
+          <div class="sub">สกุลเงิน: THB (คำนวณจากอัตราแลกเปลี่ยนที่ดึงพร้อมกัน)</div>
+        </div>
+
+        <div class="metric">
+          <div class="label">ราคาประมาณ / 1 บาททอง (96.5%)</div>
+          <div class="value" id="baht_thb">—</div>
+          <div class="sub">คำนวณจาก 1 บาท ≈ 15.244 g; 1 oz t ≈ 31.1034768 g</div>
+        </div>
+      </div>
+
+      <div class="footer" id="source">—</div>
+    </div>
+  </div>
+
+  <script>
+    async function loadGold(){
+      try {
+        const res = await fetch('data/gold.json?_=' + Date.now());
+        if(!res.ok) throw new Error('โหลดข้อมูลไม่สำเร็จ');
+        const data = await res.json();
+        const fmt = (n,cur) => new Intl.NumberFormat('th-TH', { style:'currency', currency: cur }).format(n);
+
+        // สมมติ schema ที่ Actions สร้าง:
+        // {
+        //   "updated_at": "2025-09-01T07:00:10Z",
+        //   "source": "goldapi.io",
+        //   "xau_usd": 2390.12,
+        //   "usd_thb": 35.50,
+        //   "xau_thb": 84845.26
+        // }
+
+        const xauUsd = data.xau_usd;
+        const usdThb = data.usd_thb;
+        const xauThb = data.xau_thb ?? (xauUsd * usdThb);
+
+        const OZT_TO_GRAM = 31.1034768;
+        const THAI_BAHT_G = 15.244; // 96.5% โดยประมาณสำหรับการคำนวณคร่าวๆ
+        const bahtGoldThb = xauThb * (THAI_BAHT_G / OZT_TO_GRAM);
+
+        document.getElementById('xau_usd').textContent = fmt(xauUsd, 'USD');
+        document.getElementById('xau_thb').textContent = fmt(xauThb, 'THB');
+        document.getElementById('baht_thb').textContent = fmt(bahtGoldThb, 'THB');
+
+        const dt = new Date(data.updated_at);
+        document.getElementById('updated').textContent = 'อัปเดตล่าสุด: ' + dt.toLocaleString('th-TH', { dateStyle:'medium', timeStyle:'short' });
+        document.getElementById('source').innerHTML = `แหล่งข้อมูล: <strong>${data.source || '—'}</strong>`;
+      } catch (err){
+        document.getElementById('updated').textContent = 'เกิดข้อผิดพลาดในการโหลดข้อมูล';
+        console.error(err);
+      }
+    }
+
+    document.getElementById('refresh').addEventListener('click', loadGold);
+    loadGold();
+    // ตั้งรีเฟรชอัตโนมัติทุก 60 วินาทีบนหน้าเว็บ (ข้อมูลจริงอัปเดตทุกชั่วโมงจาก Actions)
+    setInterval(loadGold, 60 * 1000);
+  </script>
+</body>
+</html>
