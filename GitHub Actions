@@ -1,0 +1,57 @@
+name: Scrape Gold Prices (GTA)
+
+on:
+  schedule:
+    - cron: '0 * * * *' # ทุกชั่วโมง
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Python deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pip
+          pip install requests beautifulsoup4
+
+      - name: Scrape GTA prices
+        run: |
+          python3 - << 'PY'
+import requests, json
+from bs4 import BeautifulSoup
+from datetime import datetime
+
+url = 'https://goldtraders.or.th/'
+res = requests.get(url)
+soup = BeautifulSoup(res.text, 'html.parser')
+
+def get(selector):
+    el = soup.select_one(selector)
+    return float(el.text.strip().replace(',', '')) if el else None
+
+data = {
+  'updated_at': datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ'),
+  'source': 'GoldTraders Association',
+  'tang_buy': get('#DetailPlace_uc_goldprices1_lblBLBuy'),
+  'tang_sell': get('#DetailPlace_uc_goldprices1_lblBLSell'),
+  'rup_buy': get('#DetailPlace_uc_goldprices1_lblOMBuy'),
+  'rup_sell': get('#DetailPlace_uc_goldprices1_lblOMSell')
+}
+with open('data/gold.json','w') as f:
+    json.dump(data,f,ensure_ascii=False)
+PY
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/gold.json
+          git commit -m "update gold prices" || echo "No changes"
+          git push
